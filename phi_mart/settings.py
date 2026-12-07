@@ -34,6 +34,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://e-commerce-project-0ys7.onrender.com',
     'https://e-commerce-project-omega-lyart.vercel.app',
     'https://frontend-ratul-9358.vercel.app',
+    'https://frontend-smoky-nine-87.vercel.app',
 ]
 
 AUTH_USER_MODEL = 'users.User'
@@ -177,6 +178,7 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:5173',
     'https://frontend-ratul-9358.vercel.app',
     'https://e-commerce-project-omega-lyart.vercel.app',
+    'https://frontend-smoky-nine-87.vercel.app',
 ]
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
