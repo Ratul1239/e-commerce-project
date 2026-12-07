@@ -28,11 +28,12 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     '.vercel.app',
     'e-commerce-project-omega-lyart.vercel.app',
+    'frontend-ratul-9358.vercel.app',
 ]
 
 CSRF_TRUSTED_ORIGINS = [
-    'https://*.vercel.app',
     'https://e-commerce-project-omega-lyart.vercel.app',
+    'https://frontend-ratul-9358.vercel.app',
 ]
 
 AUTH_USER_MODEL = 'users.User'
@@ -68,7 +69,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-if DEBUG:
+DATABASE_URL = os.environ.get('DATABASE_URL')
+
+if DEBUG and not DATABASE_URL:
     INSTALLED_APPS += ['debug_toolbar']
     MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
 
@@ -98,8 +101,6 @@ INTERNAL_IPS = [
 
 # Database
 # Vercel-এ DATABASE_URL থাকলে PostgreSQL (Supabase) ব্যবহার করবে, লোকাল পিসিতে sqlite3
-DATABASE_URL = os.environ.get('DATABASE_URL')
-
 if DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(
@@ -145,6 +146,15 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -152,6 +162,8 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://frontend-ratul-9358.vercel.app",
+    "https://e-commerce-project-omega-lyart.vercel.app",
 ]
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
