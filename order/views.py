@@ -4,7 +4,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from order import serializers as orderSz
 from order.serializers import CartSerializer, CartItemSerializer, AddCartItemSerializer, UpdateCartItemSerializer
 from order.models import Cart, CartItem, Order, OrderItem
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.decorators import action
 from order.services import OrderService
 from rest_framework.response import Response
@@ -73,6 +73,8 @@ class OrderViewset(ModelViewSet):
         return Response({'status': f'Order status updated to {request.data['status']}'})
 
     def get_permissions(self):
+        if self.action == 'create':
+            return [AllowAny()]
         if self.action in ['update_status', 'destroy']:
             return [IsAdminUser()]
         return [IsAuthenticated()]
@@ -81,7 +83,9 @@ class OrderViewset(ModelViewSet):
         if self.action == 'cancel':
             return orderSz.EmptySerializer
         if self.action == 'create':
-            return orderSz.CreateOrderSerializer
+            if self.request.user.is_authenticated:
+                return orderSz.CreateOrderSerializer
+            return orderSz.GuestCreateOrderSerializer
         elif self.action == 'update_status':
             return orderSz.UpdateOrderSerializer
         return orderSz.OrderSerializer

@@ -107,6 +107,33 @@ class CreateOrderSerializer(serializers.Serializer):
         return OrderSerializer(instance).data
 
 
+class GuestOrderItemSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(), source='product')
+    quantity = serializers.IntegerField(min_value=1)
+
+
+class GuestCreateOrderSerializer(serializers.Serializer):
+    guest_name = serializers.CharField(max_length=150)
+    guest_email = serializers.EmailField()
+    guest_phone = serializers.CharField(max_length=32)
+    shipping_address = serializers.CharField()
+    items = GuestOrderItemSerializer(many=True, allow_empty=False)
+
+    def validate_items(self, items):
+        product_ids = [item['product'].id for item in items]
+        if len(product_ids) != len(set(product_ids)):
+            raise serializers.ValidationError(
+                'Each product can only appear once.')
+        return items
+
+    def create(self, validated_data):
+        return OrderService.create_guest_order(**validated_data)
+
+    def to_representation(self, instance):
+        return OrderSerializer(instance).data
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     product = SimpleProductSerializer()
 
@@ -126,4 +153,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ['id', 'user', 'status', 'total_price', 'created_at', 'items']
+        fields = [
+            'id', 'user', 'guest_name', 'guest_email', 'guest_phone',
+            'shipping_address', 'status', 'total_price', 'created_at', 'items',
+        ]

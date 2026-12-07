@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
@@ -71,3 +72,26 @@ class CartOwnershipTests(APITestCase):
 
 		self.assertEqual(saved_item.pk, cart_item.pk)
 		self.assertEqual(saved_item.quantity, 5)
+
+	def test_guest_can_place_order_without_an_account(self):
+		response = self.client.post(
+			'/api/v1/orders/',
+			{
+				'guest_name': 'Guest Customer',
+				'guest_email': 'guest@example.com',
+				'guest_phone': '+15551234567',
+				'shipping_address': '15 Market Street',
+				'items': [{'product_id': self.product.pk, 'quantity': 2}],
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 201, response.data)
+		order = Order.objects.get(pk=response.data['id'])
+		self.assertIsNone(order.user)
+		self.assertEqual(order.guest_name, 'Guest Customer')
+		self.assertEqual(order.guest_email, 'guest@example.com')
+		self.assertEqual(order.guest_phone, '+15551234567')
+		self.assertEqual(order.shipping_address, '15 Market Street')
+		self.assertEqual(order.total_price, Decimal('20.00'))
+		self.assertEqual(order.items.count(), 1)
