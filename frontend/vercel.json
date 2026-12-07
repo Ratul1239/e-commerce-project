@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://e-commerce-project-mdrb.vercel.app/api/$1"
+      "destination": "https://e-commerce-project-0ys7.onrender.com/api/$1"
     },
     {
       "source": "/media/(.*)",
-      "destination": "https://e-commerce-project-mdrb.vercel.app/media/$1"
+      "destination": "https://e-commerce-project-0ys7.onrender.com/media/$1"
     },
     {
       "source": "/(.*)",
