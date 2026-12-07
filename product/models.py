@@ -1,15 +1,20 @@
 from django.db import models
+from django.conf import settings
+from django.core.validators import MinValueValidator, MaxValueValidator
+from product.validators import validate_file_size
+
+
 class Category(models.Model):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, null=True)
 
     def __str__(self):
         return self.name
-    
+
+
 class Product(models.Model):
     name = models.CharField(max_length=200)
     description = models.TextField()
-    image = models.ImageField(upload_to='products/', null=True, blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.PositiveIntegerField()
     category = models.ForeignKey(
@@ -17,15 +22,50 @@ class Product(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        ordering = ['-id',]
 
     def __str__(self):
         return self.name
 
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(
+        upload_to="products/images/", validators=[validate_file_size])
+    # file = models.FileField(upload_to="product/files",
+    #                         validators=FileExtensionValidator(['pdf']))
+
+
 class Review(models.Model):
-    # প্রোডাক্টের সাথে সম্পর্ক তৈরির জন্য ForeignKey যোগ করা হলো
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='reviews')
-    
-    name = models.CharField(max_length=255)
-    description = models.TextField()
-    date = models.DateTimeField(auto_now_add=True)
-# Create your models here.
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='reviews')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,
+                             on_delete=models.CASCADE, blank=True, null=True)
+    author_name = models.CharField(max_length=255, blank=True)
+    ratings = models.PositiveIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        blank=True,
+        null=True,
+    )
+    comment = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        reviewer = self.user.first_name if self.user_id else self.author_name
+        return f"Review by {reviewer or 'Anonymous'} on {self.product.name}"
+# step to build an API
+# Model
+# Serializer
+# Viewset
+# router
+
+
+# 2024:01:02 00:10:34
+"""
+<Product: Laptop> id, name
+product_id
+product_name
+"""

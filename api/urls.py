@@ -1,19 +1,29 @@
 from django.urls import path, include
+from product.views import ProductViewSet, CategoryViewSet, ReviewViewSet, ProductImageViewSet
+from order.views import CartViewSet, CartItemViewSet, OrderViewset
 from rest_framework_nested import routers
-from product.views import productViewset, ReviewViewset
 
-# ১. প্যারেন্ট রাউটার সেটআপ
 router = routers.DefaultRouter()
-# 'products' নামে রেজিস্টার করা হলো
-router.register('products', productViewset, basename='products')
+router.register('products', ProductViewSet, basename='products')
+router.register('categories', CategoryViewSet)
+router.register('carts', CartViewSet, basename='carts')
+router.register('orders', OrderViewset, basename='orders')
 
-# ২. নেস্টেড রাউটার সেটআপ
-# এখানেও প্রথম আর্গুমেন্টের পর 'products' ব্যবহার করতে হবে
-product_router = routers.NestedDefaultRouter(router, 'products', lookup='product')
-product_router.register('reviews', ReviewViewset, basename='product-reviews')
+product_router = routers.NestedDefaultRouter(
+    router, 'products', lookup='product')
+product_router.register('reviews', ReviewViewSet, basename='product-review')
+product_router.register('images', ProductImageViewSet,
+                        basename='product-images')
 
-# ৩. URL patterns
+cart_router = routers.NestedDefaultRouter(router, 'carts', lookup='cart')
+cart_router.register('items', CartItemViewSet, basename='cart-item')
+
+# urlpatterns = router.urls
+
 urlpatterns = [
     path('', include(router.urls)),
     path('', include(product_router.urls)),
+    path('', include(cart_router.urls)),
+    path('auth/', include('djoser.urls')),
+    path('auth/', include('djoser.urls.jwt')),
 ]
