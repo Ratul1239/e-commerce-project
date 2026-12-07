@@ -19,10 +19,8 @@ import {
   X,
 } from 'lucide-react'
 
-const API_ORIGIN = (
-  import.meta.env.VITE_API_URL ||
-  'https://e-commerce-project-0ys7.onrender.com'
-).replace(/\/+$/, '')
+// Use the Vercel domain for API requests. Vercel forwards /api and /media to Render.
+const API_ORIGIN = ''
 
 const API_ROOT = `${API_ORIGIN}/api/v1`
 const CATEGORY_SEEDS = [
