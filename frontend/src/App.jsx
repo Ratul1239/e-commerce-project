@@ -16,7 +16,6 @@ import {
   ShoppingBag,
   Sparkles,
   Truck,
-  UserRound,
   X,
 } from 'lucide-react'
 
@@ -66,6 +65,7 @@ const IMAGE_SETS = {
 
 const imageUrl = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1000&q=85`
 const money = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(Number(value) || 0)
+const slugify = (value) => String(value).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')
 
 function readStorage(key, fallback) {
   try {
@@ -116,7 +116,15 @@ function App() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
-  const [activeCategory, setActiveCategory] = useState('all')
+  const [pathname, setPathname] = useState(() => window.location.pathname)
+  const pathSegments = pathname.split('/').filter(Boolean)
+  const routeCategory = categories.find((category) => slugify(category.name) === pathSegments[0])
+  const activeCategory = routeCategory ? String(routeCategory.id) : 'all'
+  const routeProductId = routeCategory ? Number(pathSegments[1]?.match(/^(\d+)/)?.[1]) || null : null
+  const isAddToBagRoute = pathSegments.includes('addtobag')
+  const isCheckoutRoute = pathSegments.includes('checkout')
+  const placeOrderIndex = pathSegments.indexOf('placeorder')
+  const placeOrderId = placeOrderIndex >= 0 ? pathSegments[placeOrderIndex + 1] : null
   const [sort, setSort] = useState('featured')
   const [cart, setCart] = useState(() => readStorage('phimart-cart', []))
   const [favorites, setFavorites] = useState(() => readStorage('phimart-favorites', []))
@@ -148,6 +156,51 @@ function App() {
   useEffect(() => {
     localStorage.setItem('phimart-favorites', JSON.stringify(favorites))
   }, [favorites])
+
+  useEffect(() => {
+    function syncPathname() {
+      setPathname(window.location.pathname)
+    }
+    window.addEventListener('popstate', syncPathname)
+    return () => window.removeEventListener('popstate', syncPathname)
+  }, [])
+
+  useEffect(() => {
+    const categoryId = new URLSearchParams(window.location.search).get('category_id')
+    if (pathname !== '/' || !categoryId) return
+    const category = categories.find((item) => String(item.id) === categoryId)
+    if (category) navigatePath(`/${slugify(category.name)}`, true)
+  }, [categories, pathname])
+
+  useEffect(() => {
+    const isPlaceOrderRoute = pathSegments.includes('placeorder')
+    setCartOpen(isAddToBagRoute && !isCheckoutRoute && !isPlaceOrderRoute)
+    setGuestCheckoutOpen(isCheckoutRoute && !isPlaceOrderRoute)
+    if (placeOrderId) {
+      setToast(`Order received · ${placeOrderId.slice(0, 8)} · payment pending`)
+    }
+  }, [pathname])
+
+  useEffect(() => {
+    if (!routeProductId || isAddToBagRoute || isCheckoutRoute || placeOrderId) {
+      setSelectedProduct(null)
+      return undefined
+    }
+    const product = products.find((item) => String(item.id) === String(routeProductId))
+    if (product) {
+      setSelectedProduct(product)
+      return undefined
+    }
+    let active = true
+    fetch(`${API_ROOT}/products/${routeProductId}/`)
+      .then((response) => {
+        if (!response.ok) throw new Error('Product unavailable')
+        return response.json()
+      })
+      .then((data) => { if (active) setSelectedProduct(data) })
+      .catch(() => { if (active) navigatePath('/') })
+    return () => { active = false }
+  }, [isAddToBagRoute, isCheckoutRoute, placeOrderId, products, routeProductId])
 
   useEffect(() => {
     let mounted = true
@@ -212,14 +265,15 @@ function App() {
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setCartOpen(false)
+        if (cartOpen || guestCheckoutOpen || selectedProduct) {
+          window.history.back()
+        }
         setAuthOpen(false)
-        setSelectedProduct(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [cartOpen, guestCheckoutOpen, selectedProduct])
 
   const visibleProducts = useMemo(() => {
     let result = [...products]
@@ -236,6 +290,47 @@ function App() {
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0)
   const cartTotal = cart.reduce((total, item) => total + Number(item.product.price) * item.quantity, 0)
 
+  function navigatePath(nextPath, replace = false) {
+    if (window.location.pathname !== nextPath || window.location.search) {
+      window.history[replace ? 'replaceState' : 'pushState']({}, '', nextPath)
+      setPathname(nextPath)
+    }
+  }
+
+  function productPath(product) {
+    const category = categories.find((item) => String(item.id) === String(product.category))
+    return `/${slugify(category?.name || 'products')}/${product.id}-${slugify(product.name)}`
+  }
+
+  function closeBag() {
+    setCartOpen(false)
+    const actionIndex = pathSegments.indexOf('addtobag')
+    if (actionIndex >= 0) {
+      navigatePath(`/${pathSegments.slice(0, actionIndex).join('/')}` || '/')
+    }
+  }
+
+  function openBag() {
+    const lastProduct = cart.at(-1)?.product
+    navigatePath(lastProduct ? `${productPath(lastProduct)}/addtobag` : '/addtobag')
+    setCartOpen(true)
+  }
+
+  function closeGuestCheckout() {
+    setGuestCheckoutOpen(false)
+    const checkoutIndex = pathSegments.indexOf('checkout')
+    if (checkoutIndex >= 0) {
+      const bagPath = `/${pathSegments.slice(0, checkoutIndex).join('/')}`
+      navigatePath(bagPath === '/' ? '/addtobag' : bagPath)
+    }
+  }
+
+  function moveToPlaceOrder(orderId) {
+    const bagIndex = pathSegments.indexOf('addtobag')
+    const basePath = bagIndex >= 0 ? `/${pathSegments.slice(0, bagIndex).join('/')}` : ''
+    navigatePath(`${basePath}/addtobag/checkout/placeorder/${orderId}`)
+  }
+
   function addToCart(product) {
     setCart((current) => {
       const found = current.find((item) => item.product.id === product.id)
@@ -243,6 +338,10 @@ function App() {
         ? current.map((item) => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
         : [...current, { product, quantity: 1 }]
     })
+    setSelectedProduct(null)
+    navigatePath(`${productPath(product)}/addtobag`)
+    setCartOpen(true)
+    setGuestCheckoutOpen(false)
     setToast(`${product.name} added to your bag`)
   }
 
@@ -309,6 +408,7 @@ function App() {
       setCart([])
       localStorage.removeItem('phimart-cart-id')
       setCartOpen(false)
+      moveToPlaceOrder(order.id)
       setToast(`Order placed · ${String(order.id).slice(0, 8)} · payment pending`)
     } catch (error) {
       setToast(error.message)
@@ -335,6 +435,7 @@ function App() {
       setCart([])
       setGuestCheckoutOpen(false)
       localStorage.removeItem('phimart-cart-id')
+      moveToPlaceOrder(order.id)
       setToast(`Order received · ${String(order.id).slice(0, 8)} · payment pending`)
     } catch (error) {
       setGuestError(error.message)
@@ -377,9 +478,14 @@ function App() {
       setToast('Connect the PhiMart API to place this order')
       return
     }
+    const basePath = pathname.replace(/\/+$/, '')
+    const bagPath = basePath.includes('/addtobag')
+      ? basePath
+      : `${basePath}/addtobag`
+    navigatePath(`${bagPath}/checkout`)
+    setCartOpen(false)
     if (!accessToken) {
       setGuestError('')
-      setCartOpen(false)
       setGuestCheckoutOpen(true)
       return
     }
@@ -398,8 +504,31 @@ function App() {
   }
 
   function selectCategory(categoryId) {
-    setActiveCategory(categoryId)
+    const category = categories.find((item) => String(item.id) === String(categoryId))
+    navigatePath(category ? `/${slugify(category.name)}` : '/')
+    setSelectedProduct(null)
+    setCartOpen(false)
+    setGuestCheckoutOpen(false)
     document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function openProduct(product) {
+    setSelectedProduct(product)
+    navigatePath(productPath(product))
+  }
+
+  function closeProduct() {
+    setSelectedProduct(null)
+    navigatePath(routeCategory ? `/${slugify(routeCategory.name)}` : '/')
+  }
+
+  function scrollToSection(event, sectionId) {
+    event.preventDefault()
+    if (sectionId === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -410,15 +539,15 @@ function App() {
       </div>
 
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="PhiMart home">
+        <a className="brand" href="/" onClick={(event) => scrollToSection(event, 'top')} aria-label="PhiMart home">
           <span className="brand__mark">φ</span>
           <span>phi<span className="brand__light">mart</span></span>
         </a>
         <nav className="desktop-nav" aria-label="Main navigation">
-          <a href="#shop">Shop all</a>
-          <a href="#shop" onClick={() => setActiveCategory('2')}>Style</a>
-          <a href="#shop" onClick={() => setActiveCategory('3')}>Home</a>
-          <a href="#story">Our point of view</a>
+          <a href="/" onClick={(event) => scrollToSection(event, 'shop')}>Shop all</a>
+          <a href="/" onClick={(event) => { event.preventDefault(); selectCategory('2') }}>Style</a>
+          <a href="/" onClick={(event) => { event.preventDefault(); selectCategory('3') }}>Home</a>
+          <a href="/" onClick={(event) => scrollToSection(event, 'story')}>Our point of view</a>
         </nav>
         <label className="header-search">
           <Search size={17} strokeWidth={1.8} />
@@ -426,10 +555,7 @@ function App() {
           <kbd>⌘ K</kbd>
         </label>
         <div className="header-actions">
-          <button className="icon-button account-button" onClick={handleAccount} aria-label={accessToken ? 'Sign out' : 'Sign in'} title={accessToken ? 'Sign out' : 'Sign in'}>
-            <UserRound size={20} strokeWidth={1.7} />
-          </button>
-          <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open bag, ${cartCount} items`}>
+          <button className="bag-button" onClick={openBag} aria-label={`Open bag, ${cartCount} items`}>
             <ShoppingBag size={19} strokeWidth={1.7} />
             <span className="bag-button__label">Bag</span>
             <span className="bag-count">{cartCount}</span>
@@ -502,9 +628,9 @@ function App() {
 
             <div className="catalog-toolbar">
               <div className="category-tabs" role="group" aria-label="Filter by category">
-                <button className={activeCategory === 'all' ? 'category-tab is-active' : 'category-tab'} onClick={() => setActiveCategory('all')}>Everything</button>
+                <button className={activeCategory === 'all' ? 'category-tab is-active' : 'category-tab'} onClick={() => selectCategory('all')}>Everything</button>
                 {categories.map((category) => (
-                  <button className={String(activeCategory) === String(category.id) ? 'category-tab is-active' : 'category-tab'} key={category.id} onClick={() => setActiveCategory(String(category.id))}>{category.name}</button>
+                  <button className={String(activeCategory) === String(category.id) ? 'category-tab is-active' : 'category-tab'} key={category.id} onClick={() => selectCategory(String(category.id))}>{category.name}</button>
                 ))}
               </div>
               <div className="result-count">
@@ -526,7 +652,7 @@ function App() {
                   return (
                     <article className="product-card" key={product.id} style={{ '--card-index': index }}>
                       <div className="product-card__visual">
-                        <button className="product-card__image" onClick={() => setSelectedProduct(product)} aria-label={`View ${product.name}`}>
+                        <button className="product-card__image" onClick={() => openProduct(product)} aria-label={`View ${product.name}`}>
                           <img src={productImage(product, categories)} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} />
                         </button>
                         {index === 0 && <span className="product-badge">THE GOOD PICK</span>}
@@ -536,7 +662,7 @@ function App() {
                         <button className="quick-add" onClick={() => addToCart(product)} aria-label={`Add ${product.name} to bag`}><Plus size={19} /><span>Add to bag</span></button>
                       </div>
                       <div className="product-card__meta"><span>{category?.name || 'PhiMart selection'}</span><span className="product-card__stock">{product.stock > 0 ? 'In stock' : 'Sold out'}</span></div>
-                      <button className="product-card__title" onClick={() => setSelectedProduct(product)}>{product.name}</button>
+                      <button className="product-card__title" onClick={() => openProduct(product)}>{product.name}</button>
                       <div className="product-card__bottom"><span className="product-price">{money(product.price)}</span><button className="mobile-add" onClick={() => addToCart(product)} aria-label={`Add ${product.name} to bag`}><ShoppingBag size={17} /></button></div>
                     </article>
                   )
@@ -545,7 +671,7 @@ function App() {
               {nextPage && !usingDemoData && <div className="load-more"><button className="button button--dark" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Finding more…' : 'Load more finds'} <ArrowRight size={16} /></button></div>}
               </>
             ) : (
-              <div className="empty-state"><Search size={24} /><h3>No finds this time.</h3><p>Try a different search or open up your filters.</p><button className="text-link" onClick={() => { setSearch(''); setActiveCategory('all') }}>Clear filters <ArrowRight size={16} /></button></div>
+              <div className="empty-state"><Search size={24} /><h3>No finds this time.</h3><p>Try a different search or open up your filters.</p><button className="text-link" onClick={() => { setSearch(''); selectCategory('all') }}>Clear filters <ArrowRight size={16} /></button></div>
             )}
           </div>
         </section>
@@ -556,7 +682,7 @@ function App() {
             <span className="eyebrow">A SMALLER, BETTER WAY TO SHOP</span>
             <h2>Less, but<br /><em>much better.</em></h2>
             <p>We believe the things you bring home should make everyday life feel a little more like your own. So we look for useful details, honest materials, and the kind of quality you notice over time.</p>
-            <a className="text-link" href="#shop">Meet your next favourite <ArrowRight size={16} /></a>
+            <a className="text-link" href="/" onClick={(event) => scrollToSection(event, 'shop')}>Meet your next favourite <ArrowRight size={16} /></a>
           </div>
           <span className="story-mark" aria-hidden="true">φ</span>
         </section>
@@ -564,16 +690,16 @@ function App() {
 
       <footer className="site-footer">
         <div className="footer-main content-width">
-          <div className="footer-brand"><a className="brand brand--footer" href="#top"><span className="brand__mark">φ</span><span>phi<span className="brand__light">mart</span></span></a><p>Good things for the everyday.</p></div>
+          <div className="footer-brand"><a className="brand brand--footer" href="/" onClick={(event) => scrollToSection(event, 'top')}><span className="brand__mark">φ</span><span>phi<span className="brand__light">mart</span></span></a><p>Good things for the everyday.</p></div>
           <div className="footer-note"><span className="eyebrow">STAY IN THE GOOD LOOP</span><p>New finds, useful ideas, and the occasional very good deal.</p><form onSubmit={(event) => { event.preventDefault(); setToast('Thanks for joining the good loop') }}><label className="newsletter-input"><input type="email" placeholder="Your email address" aria-label="Email address" required /><button type="submit" aria-label="Subscribe"><ArrowRight size={18} /></button></label></form></div>
-          <div className="footer-links"><span className="eyebrow">THE DETAILS</span><a href="#shop">Shop all</a><a href="#story">Our story</a><button onClick={handleAccount}>{accessToken ? 'Sign out' : 'Your account'}</button></div>
+          <div className="footer-links"><span className="eyebrow">THE DETAILS</span><a href="/" onClick={(event) => scrollToSection(event, 'shop')}>Shop all</a><a href="/" onClick={(event) => scrollToSection(event, 'story')}>Our story</a><button onClick={handleAccount}>{accessToken ? 'Sign out' : 'Your account'}</button></div>
         </div>
-        <div className="footer-bottom content-width"><span>© 2026 PhiMart</span><span>Made for everyday living <span className="footer-heart">♥</span></span><a href="#top">Back to top ↑</a></div>
+        <div className="footer-bottom content-width"><span>© 2026 PhiMart</span><span>Made for everyday living <span className="footer-heart">♥</span></span><a href="/" onClick={(event) => scrollToSection(event, 'top')}>Back to top ↑</a></div>
       </footer>
 
-      {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false) }}>
+      {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeBag() }}>
         <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
-          <div className="drawer-heading"><div><span className="eyebrow">YOUR LITTLE COLLECTION</span><h2 id="cart-title">Your bag <span>({cartCount})</span></h2></div><button className="icon-button" onClick={() => setCartOpen(false)} aria-label="Close bag"><X size={21} /></button></div>
+          <div className="drawer-heading"><div><span className="eyebrow">YOUR LITTLE COLLECTION</span><h2 id="cart-title">Your bag <span>({cartCount})</span></h2></div><button className="icon-button" onClick={closeBag} aria-label="Close bag"><X size={21} /></button></div>
           {cart.length ? <>
             <div className="cart-items">{cart.map(({ product, quantity }) => (
               <div className="cart-line" key={product.id}>
@@ -583,13 +709,13 @@ function App() {
               </div>
             ))}</div>
             <div className="cart-summary"><div><span>Subtotal</span><strong>{money(cartTotal)}</strong></div><p>Shipping and any applicable taxes are calculated at checkout.</p><button className="button button--dark checkout-button" onClick={handleCheckout} disabled={checkoutBusy}>{checkoutBusy ? 'Placing your order…' : accessToken ? 'Place order' : 'Checkout as guest'} <ArrowRight size={17} /></button><span className="secure-note"><ShieldCheck size={15} /> Secure checkout · no account needed</span></div>
-          </> : <div className="cart-empty"><span className="cart-empty__icon"><ShoppingBag size={27} /></span><h3>Your bag is taking a breather.</h3><p>When something feels just right, you’ll find it here.</p><button className="button button--dark" onClick={() => setCartOpen(false)}>Keep exploring <ArrowRight size={16} /></button></div>}
+          </> : <div className="cart-empty"><span className="cart-empty__icon"><ShoppingBag size={27} /></span><h3>Your bag is taking a breather.</h3><p>When something feels just right, you’ll find it here.</p><button className="button button--dark" onClick={closeBag}>Keep exploring <ArrowRight size={16} /></button></div>}
         </aside>
       </div>}
 
-      {guestCheckoutOpen && <div className="overlay overlay--center" onMouseDown={(event) => { if (event.target === event.currentTarget) setGuestCheckoutOpen(false) }}>
+      {guestCheckoutOpen && <div className="overlay overlay--center" onMouseDown={(event) => { if (event.target === event.currentTarget) closeGuestCheckout() }}>
         <section className="auth-modal guest-checkout-modal" role="dialog" aria-modal="true" aria-labelledby="guest-checkout-title">
-          <button className="icon-button auth-close" onClick={() => setGuestCheckoutOpen(false)} aria-label="Close guest checkout"><X size={20} /></button>
+          <button className="icon-button auth-close" onClick={closeGuestCheckout} aria-label="Close guest checkout"><X size={20} /></button>
           <span className="auth-mark"><ShoppingBag size={21} /></span>
           <span className="eyebrow">NO ACCOUNT NEEDED</span>
           <h2 id="guest-checkout-title">Where should we send it?</h2>
@@ -624,16 +750,16 @@ function App() {
         </section>
       </div>}
 
-      {selectedProduct && <div className="overlay overlay--center" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedProduct(null) }}>
+      {selectedProduct && <div className="overlay overlay--center" onMouseDown={(event) => { if (event.target === event.currentTarget) closeProduct() }}>
         <section className="product-modal" role="dialog" aria-modal="true" aria-label={selectedProduct.name}>
-          <button className="icon-button product-modal__close" onClick={() => setSelectedProduct(null)} aria-label="Close product details"><X size={20} /></button>
+          <button className="icon-button product-modal__close" onClick={closeProduct} aria-label="Close product details"><X size={20} /></button>
           <div className="product-modal__image"><img src={productImage(selectedProduct, categories)} alt={selectedProduct.name} /></div>
           <div className="product-modal__details"><span className="eyebrow">{categories.find((category) => String(category.id) === String(selectedProduct.category))?.name || 'PHIMART SELECTION'}</span><h2>{selectedProduct.name}</h2><strong className="product-modal__price">{money(selectedProduct.price)}</strong><p>{selectedProduct.description || 'A considered find for a more thoughtful everyday.'}</p><div className="modal-stock"><Check size={15} /> {selectedProduct.stock > 0 ? 'In stock and ready to make itself at home' : 'Currently out of stock'}</div><button className="button button--dark" disabled={selectedProduct.stock < 1} onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); setCartOpen(true) }}>Add to bag <ShoppingBag size={17} /></button></div>
         </section>
       </div>}
 
       {toast && <div className="toast" role="status"><Check size={17} /><span>{toast}</span><button onClick={() => setToast('')} aria-label="Dismiss message"><X size={15} /></button></div>}
-      <button className="mobile-menu" onClick={() => setCartOpen(true)} aria-label="Open bag"><Menu size={21} /><span>{cartCount}</span></button>
+      <button className="mobile-menu" onClick={openBag} aria-label="Open bag"><Menu size={21} /><span>{cartCount}</span></button>
     </div>
   )
 }
