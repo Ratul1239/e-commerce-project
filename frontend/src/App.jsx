@@ -19,7 +19,12 @@ import {
   X,
 } from 'lucide-react'
 
-const API_ROOT = '/api/v1'
+const API_ORIGIN = (
+  import.meta.env.VITE_API_URL ||
+  'https://e-commerce-project-0ys7.onrender.com'
+).replace(/\/+$/, '')
+
+const API_ROOT = `${API_ORIGIN}/api/v1`
 const CATEGORY_SEEDS = [
   { id: 1, name: 'Electronics', description: 'Useful tech, thoughtfully picked' },
   { id: 2, name: 'Fashion', description: 'Everyday pieces with a point of view' },
@@ -80,7 +85,7 @@ function productImage(product, categories) {
   const uploaded = product.images?.[0]?.image || product.image
   if (uploaded) {
     if (/^https?:\/\//i.test(uploaded)) return uploaded
-    return uploaded.startsWith('/') ? uploaded : `/media/${uploaded}`
+    return `${API_ORIGIN}${uploaded.startsWith('/') ? uploaded : `/media/${uploaded}`}`
   }
   const categoryName = categories.find((category) => String(category.id) === String(product.category))?.name?.toLowerCase() || ''
   const group = categoryName.includes('fashion') ? IMAGE_SETS.fashion
