@@ -47,17 +47,16 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-
     'corsheaders',
     'drf_yasg',
     'django_filters',
     'rest_framework',
     'djoser',
-
     'api',
     'product',
     'users',
     'order',
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [
@@ -193,6 +192,7 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
 # Simple JWT
@@ -219,4 +219,10 @@ SWAGGER_SETTINGS = {
             'description': 'Enter your JWT token in the format: `JWT <your_token>`',
         }
     }
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "E-Commerce REST API",
+    "DESCRIPTION": "Django REST Framework e-commerce backend",
+    "VERSION": "1.0.0",
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
 }
